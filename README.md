@@ -2,7 +2,7 @@
 
 Extended [FrankenPHP](https://frankenphp.dev/) Docker images with additional PHP extensions, debugging tooling, and runtime utilities.
 
-Built on [`dunglas/frankenphp:1.13`](https://github.com/php/frankenphp) (floating tag, latest 1.13.x) and published to Docker Hub as [`kirimemail/frankenphp-extended`](https://hub.docker.com/r/kirimemail/frankenphp-extended).
+Built on [`dunglas/frankenphp:1.14`](https://github.com/php/frankenphp) (floating tag, latest 1.14.x) and published to Docker Hub as [`kirimemail/frankenphp-extended`](https://hub.docker.com/r/kirimemail/frankenphp-extended).
 
 ## Available Images
 
@@ -10,10 +10,12 @@ Two base variants for each PHP version:
 
 | Variant | Base | User | Use case |
 |---------|------|------|----------|
-| **Debian** (`php8X`) | `dunglas/frankenphp:1.13-php8.X` | `root` | Production — full tooling, runs as root (non-root user applied downstream in your own Dockerfile) |
-| **Alpine** (`php8X-alpine`) | `dunglas/frankenphp:1.13-php8.X-alpine` | `app` (UID 1000) | Development — smaller image, non‑root user with `sudo`, supervisor pre‑configured |
+| **Debian** (`php8X`) | `dunglas/frankenphp:1.14-php8.X` | `root` | Production — full tooling, runs as root (non-root user applied downstream in your own Dockerfile) |
+| **Alpine** (`php8X-alpine`) | `dunglas/frankenphp:1.14-php8.X-alpine` | `app` (UID 1000) | Development — smaller image, non‑root user with `sudo`, supervisor pre‑configured |
 
-PHP versions: **8.3**, **8.4**, **8.5**
+PHP versions: **8.3**, **8.4**, **8.5**, **8.6**
+
+> **PHP 8.6 note:** `install-php-extensions` has no PHP 8.6 support yet for `excimer`, `imagick`, `memcached`, `yaml`, `igbinary`, `amqp` and `imap`, so the `php86` images ship without them. Because `igbinary` is missing, `php86` sets `session.serialize_handler = php` (`docker/php-php86.ini`) instead of the shared `igbinary` setting.
 
 ## Quick Start
 
@@ -38,7 +40,7 @@ docker build -t frankenphp-extended:php83 -f Dockerfile.php83 .
 docker build -t frankenphp-extended:php83-alpine -f Dockerfile.php83.alpine .
 ```
 
-Replace `php83` with `php84` or `php85` for other versions.
+Replace `php83` with `php84`, `php85` or `php86` for other versions.
 
 ### Build performance
 
@@ -75,11 +77,11 @@ services:
 | `pdo_pgsql` | PostgreSQL database access |
 | `mysqli` | MySQL native driver |
 | `redis` | Redis key-value store |
-| `memcached` | Memcached caching daemon |
+| `memcached` | Memcached caching daemon *(not available on PHP 8.6)* |
 | `mongodb` | MongoDB document database |
 | `opcache` | PHP bytecode cache |
 | `gd` | Image creation and manipulation |
-| `imagick` | ImageMagick integration |
+| `imagick` | ImageMagick integration *(not available on PHP 8.6)* |
 | `intl` | Internationalization (ICU) |
 | `zip` | ZIP file handling |
 | `bcmath` | Arbitrary precision arithmetic |
@@ -88,12 +90,12 @@ services:
 | `exif` | EXIF image metadata |
 | `calendar` | Calendar conversion functions |
 | `sockets` | Low-level socket communication |
-| `yaml` | YAML serialization |
-| `igbinary` | Alternative PHP serializer |
-| `amqp` | AMQP messaging (RabbitMQ) |
-| `imap` | IMAP/POP3 email access |
+| `yaml` | YAML serialization *(not available on PHP 8.6)* |
+| `igbinary` | Alternative PHP serializer *(not available on PHP 8.6)* |
+| `amqp` | AMQP messaging (RabbitMQ) *(not available on PHP 8.6)* |
+| `imap` | IMAP/POP3 email access *(not available on PHP 8.6)* |
 | `mailparse` | Email message parsing |
-| `excimer` | Profiling/tracing *(not available on PHP 8.5)* |
+| `excimer` | Profiling/tracing *(not available on PHP 8.5/8.6)* |
 
 ## Included Debugging & Utility Tools
 
@@ -130,7 +132,7 @@ Override any setting at runtime by mounting your own `.ini` into `/usr/local/etc
 
 ### OPcache
 
-OPcache is enabled in `docker/php.ini` (256 MB, 20k files, full `optimization_level`, `enable_file_override=1` so `file_exists()` hits the index, JIT `tracing` with a 128 MB buffer, `validate_timestamps=0` — restart the container on each deploy to refresh opcodes). The Alpine variant re-enables timestamp validation via `zz-dev.ini` (`validate_timestamps=1`, `revalidate_freq=0`, `enable_file_override=0`) so edits apply immediately. Realpath cache is sized for frameworks: `realpath_cache_size=4096K`, `realpath_cache_ttl=600`. Output is buffered (`output_buffering=4096`, `implicit_flush=Off`), `pcre.jit=1`, and sessions use the `igbinary` serializer that already ships in every variant.
+OPcache is enabled in `docker/php.ini` (256 MB, 20k files, full `optimization_level`, `enable_file_override=1` so `file_exists()` hits the index, JIT `tracing` with a 128 MB buffer, `validate_timestamps=0` — restart the container on each deploy to refresh opcodes). The Alpine variant re-enables timestamp validation via `zz-dev.ini` (`validate_timestamps=1`, `revalidate_freq=0`, `enable_file_override=0`) so edits apply immediately. Realpath cache is sized for frameworks: `realpath_cache_size=4096K`, `realpath_cache_ttl=600`. Output is buffered (`output_buffering=4096`, `implicit_flush=Off`), `pcre.jit=1`, and sessions use the `igbinary` serializer that already ships in every variant except `php86`, which has no `igbinary` build yet and falls back to the `php` serializer via `docker/php-php86.ini`.
 
 ### Supervisor (Alpine)
 
@@ -213,9 +215,9 @@ Review before production: `X-Frame-Options: SAMEORIGIN` blocks third-party frami
 
 The repository includes a GitHub Actions workflow (`.github/workflows/docker-build.yml`) that:
 
-- Builds **3 PHP versions × 2 variants × 2 architectures** (12 jobs) on push to `main`, on `v*.*.*` tags, on manual dispatch and on pull requests (PRs build only, no push)
+- Builds **4 PHP versions × 2 variants × 2 architectures** (16 jobs) on push to `main`, on `v*.*.*` tags, on manual dispatch and on pull requests (PRs build only, no push)
 - Runs when a `Dockerfile.*`, anything under `docker/` (`php.ini`, Caddy hardening) or the workflow itself changes — config-only edits used to be ignored
-- Uses **native runners per architecture** — `ubuntu-latest` for `linux/amd64` and `ubuntu-24.04-arm` for `linux/arm64` — instead of QEMU emulation. Emulated arm64 extension compilation was ~80% of the old 76 minute run; the same matrix now completes in about 5.5 minutes (measured: 323 s for 12 builds + 6 merges)
+- Uses **native runners per architecture** — `ubuntu-latest` for `linux/amd64` and `ubuntu-24.04-arm` for `linux/arm64` — instead of QEMU emulation. Emulated arm64 extension compilation was ~80% of the old 76 minute run; the same matrix now completes in about 5.5 minutes (measured: 323 s for 12 builds + 6 merges; with PHP 8.6: 16 builds + 8 merges)
 - Pushes a digest per architecture, then a follow-up merge job assembles the multi-arch manifest for `php83`, `php83-alpine`, …
 - Caches layers per image **and** per architecture (`type=gha`, scope `<tag>-<variant>-<arch>`), so the previous single shared cache scope no longer made the jobs evict each other
 - Pushes to Docker Hub under the `kirimemail` organization
@@ -232,6 +234,8 @@ Trigger a manual build: **Actions** → **Build and Push Docker Images** → **R
 | `php84-alpine` | Alpine | 8.4 |
 | `php85` | Debian | 8.5 |
 | `php85-alpine` | Alpine | 8.5 |
+| `php86` | Debian | 8.6 |
+| `php86-alpine` | Alpine | 8.6 |
 
 ## License
 

@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php-tag: [php83, php84, php85]
+        php-tag: [php83, php84, php85, php86]
         variant: [alpine, ""]
         arch: [amd64, arm64]
         include:
@@ -137,7 +137,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php-tag: [php83, php84, php85]
+        php-tag: [php83, php84, php85, php86]
         variant: [alpine, ""]
 
     steps:

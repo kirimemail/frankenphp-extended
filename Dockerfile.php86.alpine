@@ -1,0 +1,43 @@
+FROM dunglas/frankenphp:1.14-php8.6-alpine AS runner
+
+COPY --from=composer/composer:latest-bin /composer /usr/bin/composer
+
+# Extensions layer: ZTS PHP, so extensions are compiled from source. Kept
+# separate so tooling or config edits never trigger a recompile; the build
+# dependencies are removed again in this same layer.
+# excimer, imagick, memcached, yaml, igbinary, amqp and imap have no
+# PHP 8.6 support in install-php-extensions yet.
+RUN set -ex \
+    && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS \
+    && install-php-extensions \
+        pdo_mysql pdo_pgsql gd intl zip mysqli bcmath \
+        redis pcntl soap exif calendar sockets \
+        mongodb mailparse \
+    && apk del .build-deps \
+    && rm -rf /var/cache/apk/*
+
+# Tooling layer: stable, cached separately from the compilation above.
+RUN apk add --no-cache \
+        postgresql-libs sudo supervisor unzip p7zip qpdf zip \
+        procps traceroute iputils busybox-extras bind-tools net-tools \
+        mtr strace tcpdump jq nodejs npm nano imagemagick ghostscript \
+    && npm install -g chokidar-cli \
+    && rm -rf /var/cache/apk/*
+
+ARG USER=app
+RUN addgroup -g 1000 ${USER} \
+    && adduser -G ${USER} -u 1000 ${USER} -D \
+    && setcap CAP_NET_BIND_SERVICE=+eip /usr/local/bin/frankenphp \
+    && mkdir -p /config/psysh /etc/supervisor/conf.d \
+    && chown -R ${USER}:${USER} /data/caddy /config \
+    && echo "${USER} ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/${USER} \
+    && chmod 0440 /etc/sudoers.d/${USER}
+
+# Application config and hardening last: the cheapest layers to rebuild.
+COPY docker/php.ini /usr/local/etc/php/conf.d/99-custom.ini
+COPY docker/php-php86.ini /usr/local/etc/php/conf.d/zz-php86.ini
+COPY docker/php-dev.ini /usr/local/etc/php/conf.d/zz-dev.ini
+COPY docker/caddy/ /etc/frankenphp/hardening/
+COPY docker/Caddyfile /etc/frankenphp/Caddyfile
+
+USER ${USER}
